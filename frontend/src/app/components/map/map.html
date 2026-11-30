@@ -46,7 +46,7 @@
       @if (popupLoading()) {
         <div class="popup-loading">Loading...</div>
       } @else {
-        <app-event-detail-panel [event]="selectedEvent()!" />
+        <app-event-detail-panel [event]="selectedEvent()!" [siblings]="siblings()" />
       }
     </div>
   }

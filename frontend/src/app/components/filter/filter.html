@@ -223,7 +223,7 @@
     } @else if (isTruncated()) {
       <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
       <span>
-        {{ retrieved().toLocaleString() }} of {{ total().toLocaleString() }} events shown —
+        More than {{ retrieved().toLocaleString() }} events match this time range —
         narrow your filters for more detail
       </span>
     } @else {

@@ -24,5 +24,9 @@ export interface GeoJSONFeature {
     basin?: string; // e.g. "NA", "WP", "EP" — see IBTrACS basin codes
     category?: string; // Saffir-Simpson category at peak intensity: "TD"|"TS"|"1".."5"
     track?: CycloneTrackPoint[]; // per-point detail, index-aligned with geometry.coordinates
+    // ── Volcano-specific (optional; populated by GVPEruptions1960Adapter/GVPHoloceneAdapter) ──
+    vei?: number; // Volcanic Explosivity Index, raw (0-8); absent when GVP has no VEI assessment
+    ongoing?: boolean; // true only for GVPEruptions1960Adapter entries GVP itself still flags as continuing; absent (not false) for historical entries, which have no such concept
+    volcanoNumber?: number; // Smithsonian VNUM — stable across both GVP layers, kept for reference/future cross-referencing
   };
 }

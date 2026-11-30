@@ -18,4 +18,12 @@ export interface EventTypeStrategy {
   // add here and simply don't implement it.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   renderDetail?(feature: GeoJSONFeature, Cesium: any, dataSource: any): unknown;
+  // Optional: a key shared by features that should collapse into a single
+  // map pin (e.g. volcano eruptions sharing a volcanoNumber — GVP assigns
+  // every eruption of a volcano its fixed summit coordinate, so distinct
+  // eruptions would otherwise sit at the exact same point, unseparable by
+  // zooming). Most event types have no such duplicate-coordinate concept
+  // and simply don't implement it, so every feature stays its own group —
+  // identical to today's behavior. See group-events.ts.
+  groupKey?(feature: GeoJSONFeature): string | undefined;
 }

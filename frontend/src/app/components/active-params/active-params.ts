@@ -22,9 +22,12 @@ export class ActiveParams {
   protected readonly eventCount = computed(() => {
     const m = this._meta();
     if (!m) return null;
-    const truncated = m.total > m.retrieved || m.retrieved >= m.limit;
+    // total is null exactly when the search was truncated at the limit —
+    // see EventSearchService.searchEvents on the backend. retrieved >=
+    // limit is kept as a belt-and-braces fallback; it costs nothing.
+    const truncated = m.total === null || m.retrieved >= m.limit;
     const text = truncated
-      ? `${m.retrieved.toLocaleString()} / ${m.total.toLocaleString()} events`
+      ? `More than ${m.limit.toLocaleString()} events`
       : `${m.retrieved.toLocaleString()} events`;
     return { text, truncated };
   });

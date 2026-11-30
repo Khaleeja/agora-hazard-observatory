@@ -15,5 +15,4 @@ export interface IEventReadRepository {
   getLastEventTime(type: string): Promise<number | null>;
   getDailyEvents(): Promise<GeoJSONFeature[]>;
   getSearchEvents(params: EventSearchParams): Promise<GeoJSONFeature[]>;
-  getSearchEventsCount(params: EventSearchParams): Promise<number>;
 }

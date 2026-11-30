@@ -1,7 +1,7 @@
 import { EventTypeStrategy } from './event-type.strategy';
 import { EarthquakeStrategy } from './earthquake.strategy';
 import { CycloneStrategy } from './cyclone.strategy';
-//import { VolcanoStrategy } from './volcano.strategy';
+import { VolcanoStrategy } from './volcano.strategy';
 //import { FloodStrategy } from './flood.strategy';
 //import { FireStrategy } from './fire.strategy';
 //import { DroughtStrategy } from './drought.strategy';
@@ -9,7 +9,7 @@ import { CycloneStrategy } from './cyclone.strategy';
 const _strategies: EventTypeStrategy[] = [
   new EarthquakeStrategy(),
   new CycloneStrategy(),
-  //new VolcanoStrategy(),
+  new VolcanoStrategy(),
   //new FloodStrategy(),
   //new FireStrategy(),
   //new DroughtStrategy(),

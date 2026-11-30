@@ -146,29 +146,6 @@ describe("GeoEventRepository.getLastEvent", () => {
 });
 
 /*-----------------------------------------------------------
-  getSearchEventsCount
-------------------------------------------------------------*/
-describe("GeoEventRepository.getSearchEventsCount", () => {
-  it("uses estimatedDocumentCount when no filters are applied", async () => {
-    const { db, col } = makeDb({
-      estimatedDocumentCount: jest.fn().mockResolvedValue(100),
-    });
-    const repo = new GeoEventRepository(makeRegistry(), db);
-    const result = await repo.getSearchEventsCount(params());
-    expect(col.estimatedDocumentCount).toHaveBeenCalled();
-    expect(result).toBe(100);
-  });
-
-  it("uses countDocuments when a filter is present", async () => {
-    const { db, col } = makeDb({ countDocuments: jest.fn().mockResolvedValue(3) });
-    const repo = new GeoEventRepository(makeRegistry(), db);
-    const result = await repo.getSearchEventsCount(params({ minmag: 5 }));
-    expect(col.countDocuments).toHaveBeenCalled();
-    expect(result).toBe(3);
-  });
-});
-
-/*-----------------------------------------------------------
   getSearchEvents
 ------------------------------------------------------------*/
 describe("GeoEventRepository.getSearchEvents", () => {
@@ -183,6 +160,20 @@ describe("GeoEventRepository.getSearchEvents", () => {
     const result = await repo.getSearchEvents(params({ limit: 10 }));
     expect(result).toBe(events);
     expect(find).toHaveBeenCalled();
+  });
+
+  it("asks Mongo for one more than the requested limit", async () => {
+    // The extra row is how EventSearchService tells "more than limit
+    // match" apart from "exactly this many match" without a separate
+    // exact count over however many documents actually match.
+    const toArray = jest.fn().mockResolvedValue([]);
+    const limit = jest.fn().mockReturnValue({ toArray });
+    const sort = jest.fn().mockReturnValue({ limit });
+    const find = jest.fn().mockReturnValue({ sort });
+    const { db } = makeDb({ find });
+    const repo = new GeoEventRepository(makeRegistry(), db);
+    await repo.getSearchEvents(params({ limit: 10 }));
+    expect(limit).toHaveBeenCalledWith(11);
   });
 });
 
@@ -255,15 +246,18 @@ describe("GeoEventRepository.ensureIndexes", () => {
 });
 
 /*-----------------------------------------------------------
-  _buildQuery (tested indirectly via getSearchEventsCount)
+  _buildQuery (tested indirectly via getSearchEvents)
 ------------------------------------------------------------*/
 describe("GeoEventRepository._buildQuery", () => {
   const captureQuery = async (p: Partial<EventSearchParams>): Promise<Record<string, unknown>> => {
-    const countDocuments = jest.fn().mockResolvedValue(0);
-    const { db } = makeDb({ countDocuments });
+    const toArray = jest.fn().mockResolvedValue([]);
+    const limit = jest.fn().mockReturnValue({ toArray });
+    const sort = jest.fn().mockReturnValue({ limit });
+    const find = jest.fn().mockReturnValue({ sort });
+    const { db } = makeDb({ find });
     const repo = new GeoEventRepository(makeRegistry(), db);
-    await repo.getSearchEventsCount(params(p));
-    return countDocuments.mock.calls[0][0] as Record<string, unknown>;
+    await repo.getSearchEvents(params(p));
+    return find.mock.calls[0][0] as Record<string, unknown>;
   };
 
   it("from filter uses $gte on properties.timestamp, scoped per phenomenon once no type is given", async () => {
@@ -527,11 +521,8 @@ describe("GeoEventRepository._buildQuery", () => {
     });
   });
 
-  it("empty params produce an empty query (uses estimatedDocumentCount)", async () => {
-    const estimatedDocumentCount = jest.fn().mockResolvedValue(0);
-    const { db } = makeDb({ estimatedDocumentCount });
-    const repo = new GeoEventRepository(makeRegistry(), db);
-    await repo.getSearchEventsCount(params());
-    expect(estimatedDocumentCount).toHaveBeenCalled();
+  it("empty params produce an empty query", async () => {
+    const query = await captureQuery({});
+    expect(query).toEqual({});
   });
 });

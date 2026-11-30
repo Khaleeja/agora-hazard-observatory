@@ -22,12 +22,13 @@ export class FilterComponent {
   protected readonly isLoading = toSignal(this._eventService.getLoading(), { initialValue: true });
   protected readonly loadError = toSignal(this._eventService.getError(), { initialValue: null });
   protected readonly retrieved = computed(() => this._meta()?.retrieved ?? 0);
-  protected readonly total = computed(() => this._meta()?.total ?? 0);
   protected readonly isTruncated = computed(() => {
     const m = this._meta();
     if (!m) return false;
-    // backend may report total = retrieved (bug), so also check retrieved >= limit
-    return m.total > m.retrieved || m.retrieved >= m.limit;
+    // total is null exactly when the search was truncated at the limit —
+    // see EventSearchService.searchEvents on the backend. retrieved >=
+    // limit is kept as a belt-and-braces fallback; it costs nothing.
+    return m.total === null || m.retrieved >= m.limit;
   });
 
   readonly searched = output<void>();

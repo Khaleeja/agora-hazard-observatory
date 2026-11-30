@@ -102,17 +102,17 @@ describe('EventService', () => {
   });
 
   describe('cyclone-aware filtering', () => {
-    // Every registered type (earthquake + cyclone) is active by default
-    // (see FilterService) — so the very first request already reflects
-    // both being active, no toggle step needed to get there. Cyclones lack
-    // magnitude, and their timestamp is "last update" (which IBTrACS can
-    // lag by days), not "when it happened" — so the earthquake daily-digest
-    // defaults (minmag, 24h window) must not silently hide them.
+    // Every registered type (earthquake + cyclone + volcano) is active by
+    // default (see FilterService) — so the very first request already
+    // reflects all being active, no toggle step needed to get there.
+    // Cyclones lack magnitude, and their timestamp is "last update" (which
+    // IBTrACS can lag by days), not "when it happened" — so the earthquake
+    // daily-digest defaults (minmag, 24h window) must not silently hide them.
 
-    it('both types active by default, with minmag and the 24h daily window (unchanged behaviour)', () => {
+    it('every type active by default, with minmag and the 24h daily window (unchanged behaviour)', () => {
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
       const types = new URL(req.request.url).searchParams.getAll('type');
-      expect(types).toEqual(['earthquake', 'cyclone']);
+      expect(types).toEqual(['earthquake', 'cyclone', 'volcano']);
       expect(req.request.url).toContain('minmag=');
       const from = new URL(req.request.url).searchParams.get('from');
       expect(from).not.toBeNull();
@@ -181,7 +181,7 @@ describe('EventService', () => {
       // selectable type alongside earthquake).
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
       const types = new URL(req.request.url).searchParams.getAll('type');
-      expect(types).toEqual(['earthquake', 'cyclone']);
+      expect(types).toEqual(['earthquake', 'cyclone', 'volcano']);
       req.flush(mockCollection([]));
     });
 
@@ -198,13 +198,13 @@ describe('EventService', () => {
       req.flush(mockCollection([]));
     });
 
-    it('turning cyclone off (both start active) removes it from the request and refetches', () => {
+    it('turning cyclone off (all three start active) removes it from the request and refetches', () => {
       httpMock.expectOne((r) => r.url.includes('/api/events/search')).flush(mockCollection([]));
 
       TestBed.inject(FilterService).toggleEventType({ name: 'cyclone', status: false });
 
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
-      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake']);
+      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano']);
       req.flush(mockCollection([]));
     });
 
@@ -218,7 +218,9 @@ describe('EventService', () => {
       filter.toggleEventType({ name: 'cyclone', status: true });
 
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
-      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'cyclone']);
+      // Re-enabling appends rather than reinserting in registry order (see
+      // FilterService.toggleEventType) — "volcano" stays ahead of "cyclone".
+      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano', 'cyclone']);
       req.flush(mockCollection([]));
     });
   });

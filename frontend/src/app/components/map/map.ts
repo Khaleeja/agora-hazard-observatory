@@ -21,6 +21,7 @@ import { MessageService } from 'primeng/api';
 import { environment } from '../../../environments/environment';
 import { EVENT_TYPE_REGISTRY } from '../../strategies/event-type.registry';
 import { pointAsOf } from '../../strategies/cyclone.strategy';
+import { groupEvents } from '../../strategies/group-events';
 
 (window as unknown as { CESIUM_BASE_URL: string }).CESIUM_BASE_URL = 'assets/cesium/';
 
@@ -68,6 +69,18 @@ export class MapComponent {
   protected readonly mapState = this._mapState.asReadonly();
   protected readonly loadingState = signal<'loading' | 'success' | 'error'>('loading');
   protected readonly selectedEvent = signal<GeoJSONFeature | null>(null);
+  // The selected event's full group (see groupEvents) — looked up fresh
+  // from the currently-loaded list rather than a Cesium entity's _group,
+  // so it resolves identically whether selection came from a map click or
+  // a sidebar list row (which never touches a Cesium entity at all).
+  protected readonly siblings = computed<GeoJSONFeature[]>(() => {
+    const selected = this.selectedEvent();
+    if (!selected) return [];
+    const group = groupEvents(this._eventItems()).find((g) =>
+      g.members.some((m) => m.properties.id === selected.properties.id),
+    );
+    return group?.members ?? [];
+  });
   protected readonly popupLoading = signal(false);
   protected readonly isPicking = toSignal(this._filterService.isPickingLocation(), { initialValue: false });
   protected readonly visibleCount = signal(0);
@@ -330,7 +343,9 @@ export class MapComponent {
       event.properties.category ??
       (event.properties.magnitude != null
         ? Math.min(Math.floor(+event.properties.magnitude), 10).toString()
-        : '?');
+        : event.properties.vei != null
+          ? `V${event.properties.vei}`
+          : '?');
     const key = `${sev}-${label}`;
     if (!this._pinCache.has(key)) {
       this._pinCache.set(key, this._pinBuilder.fromText(label, this._severityColor(sev), 48).toDataURL());
@@ -342,12 +357,16 @@ export class MapComponent {
     this._dataSource.entities.removeAll();
     const asOf = this._asOf();
 
-    for (const event of events) {
-      const strategy = EVENT_TYPE_REGISTRY.get(event.properties.eventType);
+    for (const group of groupEvents(events)) {
+      const strategy = EVENT_TYPE_REGISTRY.get(group.representative.properties.eventType);
       if (!strategy) continue;
-      const entity = strategy.renderOnMap(event, Cesium, this._dataSource, (f) => this._getPinImage(f), asOf);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (entity) (entity as any)._feature = event;
+      const entity = strategy.renderOnMap(group.representative, Cesium, this._dataSource, (f) => this._getPinImage(f), asOf);
+      if (entity) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (entity as any)._feature = group.representative;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (entity as any)._group = group.members;
+      }
     }
 
     this._viewer.scene.requestRender();
@@ -381,7 +400,10 @@ export class MapComponent {
         Cesium.Cartesian3.normalize(toCamera, toCamera);
         if (Cesium.Cartesian3.dot(surfaceNormal, toCamera) <= 0) continue;
       }
-      count++;
+      // An entity can represent several merged records (see groupEvents) —
+      // count the records behind it, not the pin itself, so this stays "X
+      // of Y records in view" rather than silently becoming "X of Y pins".
+      count += entity._group?.length ?? 1;
     }
     this.visibleCount.set(count);
   }
@@ -415,11 +437,13 @@ export class MapComponent {
     this._flyToEvent(event, fromList);
     if (fromList) {
       // Selection from the list: Cesium's own click handler hasn't fired, so set selectedEntity
-      // manually so the selection indicator appears on the correct pin.
+      // manually so the selection indicator appears on the correct pin. Matched via _group
+      // (not just _feature's own id) since a list row can be a non-representative member of
+      // a merged group — see groupEvents.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const entity = (this._dataSource?.entities?.values as any[] | undefined)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ?.find((e: any) => e._feature?.properties?.id === event.properties.id);
+        ?.find((e: any) => e._group?.some((f: GeoJSONFeature) => f.properties.id === event.properties.id));
       if (entity) this._viewer.selectedEntity = entity;
     }
     this._detailSub?.unsubscribe();
@@ -461,6 +485,11 @@ export class MapComponent {
       sphere.radius *= 1.3; // padding so the track isn't flush against the screen edges
       this._viewer.camera.flyToBoundingSphere(sphere, {
         duration: fromList ? 1.5 : 1.0,
+        // Without an explicit offset, Cesium defaults to a -45° pitch
+        // (Camera.DEFAULT_OFFSET) — tilted, not top-down. -90° keeps the
+        // view perpendicular to the ground, consistent with the point-event
+        // branch below (flyTo with a destination has no such default tilt).
+        offset: new Cesium.HeadingPitchRange(0, -Cesium.Math.PI_OVER_TWO, 0),
       });
       return;
     }

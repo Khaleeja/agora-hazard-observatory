@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 AGORA is versioned as a single product (backend + frontend share one
 version number) under [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-11-30
+
+### Added
+
+- New hazard type: volcanic eruptions, ingested from the Smithsonian Global
+  Volcanism Program (GVP) WFS endpoints (Holocene volcano catalog + 1960+
+  eruption records). Eruptions sharing the same volcano are merged into a
+  single map pin (eruption history shown in the detail panel) while the
+  sidebar list still shows each eruption as its own entry.
+
+### Changed
+
+- Search no longer runs a separate exact `COUNT_SCAN` to populate the
+  result total — a wide time range (e.g. full history) no longer pays
+  several extra seconds just to compute a number used purely for the
+  "truncated" UI hint. The backend now fetches `limit + 1` records: if
+  fewer come back, that is the exact total for free; otherwise the UI
+  shows "More than N events" instead of a precise count.
+- Cyclone track camera fly-to now stays perpendicular to the ground
+  (explicit nadir offset) instead of defaulting to Cesium's tilted
+  45° pitch.
+
 ## [1.0.1] - 2026-11-24
 
 ### Changed

@@ -17,7 +17,10 @@ export class EventService {
   private readonly _error = new BehaviorSubject<string | null>(null);
   private readonly _loading = new BehaviorSubject<boolean>(false);
   private readonly _searchMeta = new BehaviorSubject<{
-    total: number;
+    // null when the search was truncated at `limit` — see the backend's
+    // EventSearchService.searchEvents (an exact total beyond the limit
+    // would mean scanning every matching document just for this number).
+    total: number | null;
     retrieved: number;
     limit: number;
   } | null>(null);
@@ -55,7 +58,7 @@ export class EventService {
     return this._loading.asObservable();
   }
 
-  getSearchMeta(): Observable<{ total: number; retrieved: number; limit: number } | null> {
+  getSearchMeta(): Observable<{ total: number | null; retrieved: number; limit: number } | null> {
     return this._searchMeta.asObservable();
   }
 

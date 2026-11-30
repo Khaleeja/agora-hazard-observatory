@@ -1,6 +1,7 @@
 import { PhenomenonRegistry } from "../../plugins/PhenomenonRegistry";
 import { USGSStrategy } from "../../strategies/USGSStrategy";
 import { IBTrACSStrategy } from "../../strategies/IBTrACSStrategy";
+import { GVPStrategy } from "../../strategies/GVPStrategy";
 
 /**
  * Real plugin instances, not mocks or stubs: GeoEventController,
@@ -15,5 +16,6 @@ export function makeRegistry(): PhenomenonRegistry {
   const registry = new PhenomenonRegistry();
   registry.register(new USGSStrategy());
   registry.register(new IBTrACSStrategy());
+  registry.register(new GVPStrategy());
   return registry;
 }

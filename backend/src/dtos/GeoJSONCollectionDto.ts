@@ -9,7 +9,7 @@ import { GeoJSONFeatures } from "../types/GeoJSONFeatures";
 export class GeoJSONCollectionDto {
   toCollection(
     feature: GeoJSONFeature[],
-    total: number,
+    total: number | null,
     limit: number,
     api: string,
   ): GeoJSONFeatures {

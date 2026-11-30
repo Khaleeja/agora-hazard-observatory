@@ -10,6 +10,10 @@ import { TimeFormatPipe } from '../../pipes/time-format.pipe';
 })
 export class EventDetailPanel {
   readonly event = input.required<GeoJSONFeature>();
+  // Other eruptions of the same volcano (includes the event itself) — see
+  // MapComponent.siblings / group-events.ts. Empty/single-member for every
+  // non-grouped event type.
+  readonly siblings = input<GeoJSONFeature[]>([]);
 
   protected severityIcon(severity: string): string {
     if (severity === 'Low')  return 'pi pi-info-circle';
@@ -43,5 +47,14 @@ export class EventDetailPanel {
     return track
       .map((p, i) => ({ ...p, lon: coords[i]?.[0], lat: coords[i]?.[1] }))
       .reverse();
+  }
+
+  // Most-recent-first, like trackChronological() above. Only meaningful
+  // (and only rendered) when there's more than one sibling — a one-member
+  // group is just the event itself, nothing extra to show.
+  protected eruptionsChronological(): GeoJSONFeature[] {
+    return [...this.siblings()].sort(
+      (a, b) => (b.properties.startTimestamp ?? 0) - (a.properties.startTimestamp ?? 0),
+    );
   }
 }

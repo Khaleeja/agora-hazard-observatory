@@ -229,22 +229,8 @@ export class GeoEventRepository
       .collection<GeoJSONFeature>("events")
       .find(query, { projection: this._projection() })
       .sort({ "properties.timestamp": params.orderby })
-      .limit(params.limit ?? 10000)
+      .limit((params.limit ?? 10000) + 1)
       .toArray();
-  }
-
-  public async getSearchEventsCount(
-    params: EventSearchParams,
-  ): Promise<number> {
-    const query = this._buildQuery(params);
-
-    if (Object.keys(query).length === 0) {
-      return this._db.collection("events").estimatedDocumentCount();
-    }
-
-    return await this._db
-      .collection<GeoJSONFeature>("events")
-      .countDocuments(query, {});
   }
 
   /*------------------------

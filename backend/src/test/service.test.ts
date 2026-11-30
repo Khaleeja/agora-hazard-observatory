@@ -18,7 +18,6 @@ const makeRepo = (
   getLastEventTime: jest.fn().mockResolvedValue(null),
   getDailyEvents: jest.fn().mockResolvedValue([]),
   getSearchEvents: jest.fn().mockResolvedValue([]),
-  getSearchEventsCount: jest.fn().mockResolvedValue(0),
   ...overrides,
 });
 
@@ -228,33 +227,49 @@ describe("EventSearchService - position validation", () => {
 });
 
 describe("EventSearchService - searchEvents happy path", () => {
-  it("calls repository and dto, returns the collection", async () => {
+  it("reports an exact total when the repository returns at most the limit", async () => {
+    // getSearchEvents returns one more than the requested limit when there's
+    // more to find (see GeoEventRepository) — returning fewer than that here
+    // means every match was fetched, so the count is exact and free.
     const features = [{ type: "Feature" } as unknown as GeoJSONFeature];
     const repo = makeRepo({
       getSearchEvents: jest.fn().mockResolvedValue(features),
-      getSearchEventsCount: jest.fn().mockResolvedValue(5),
     });
-    const mockResult = {
-      type: "FeatureCollection",
-      metadata: { total: 5 },
-      features,
-    };
     const dto = {
-      toCollection: jest.fn().mockReturnValue(mockResult),
+      toCollection: jest.fn().mockReturnValue({ type: "FeatureCollection" }),
     } as unknown as GeoJSONCollectionDto;
 
     const service = new EventSearchService(makeRegistry(), repo, dto);
-    const result = await service.searchEvents(params());
+    await service.searchEvents(params({ limit: 10 }));
 
-    expect(repo.getSearchEventsCount).toHaveBeenCalled();
     expect(repo.getSearchEvents).toHaveBeenCalled();
     expect(dto.toCollection).toHaveBeenCalledWith(
       features,
-      5,
-      RESTConfig.LIMIT,
+      1,
+      10,
       expect.any(String),
     );
-    expect(result).toBe(mockResult);
+  });
+
+  it("reports a null total and slices back to limit when the repository's extra probe row comes back", async () => {
+    const features = Array.from(
+      { length: 11 },
+      () => ({ type: "Feature" }) as unknown as GeoJSONFeature,
+    );
+    const repo = makeRepo({
+      getSearchEvents: jest.fn().mockResolvedValue(features),
+    });
+    const dto = {
+      toCollection: jest.fn().mockReturnValue({ type: "FeatureCollection" }),
+    } as unknown as GeoJSONCollectionDto;
+
+    const service = new EventSearchService(makeRegistry(), repo, dto);
+    await service.searchEvents(params({ limit: 10 }));
+
+    const [sliced, total, limit] = (dto.toCollection as jest.Mock).mock.calls[0];
+    expect(sliced).toHaveLength(10);
+    expect(total).toBeNull();
+    expect(limit).toBe(10);
   });
 });
 
@@ -287,5 +302,12 @@ describe("GeoJSONCollectionDto.toCollection", () => {
     const result = dto.toCollection([], 0, 10, "1.0.0");
     expect(result.features).toEqual([]);
     expect(result.metadata.count).toBe(0);
+  });
+
+  it("accepts a null total for a truncated search", () => {
+    const dto = new GeoJSONCollectionDto();
+    const features = [{ type: "Feature" } as unknown as GeoJSONFeature];
+    const result = dto.toCollection(features, null, 10, "1.0.0");
+    expect(result.metadata.total).toBeNull();
   });
 });

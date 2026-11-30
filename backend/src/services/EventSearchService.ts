@@ -123,8 +123,10 @@ export class EventSearchService {
   ): Promise<GeoJSONFeatures> {
     this._validate(params);
     const limit = params.limit!;
-    const total = await this._repository.getSearchEventsCount(params);
-    const feat = await this._repository.getSearchEvents(params);
+    const fetched = await this._repository.getSearchEvents(params);
+    const truncated = fetched.length > limit;
+    const feat = truncated ? fetched.slice(0, limit) : fetched;
+    const total = truncated ? null : feat.length;
     const features = this._dto.toCollection(feat, total, limit, data.version);
 
     return features;

@@ -33,6 +33,20 @@
       </div>
     }
 
+    @if (event().properties.vei !== null && event().properties.vei !== undefined) {
+      <div class="panel-row">
+        <dt>VEI</dt>
+        <dd>{{ event().properties.vei }}</dd>
+      </div>
+    }
+
+    @if (event().properties.ongoing) {
+      <div class="panel-row">
+        <dt>STATUS</dt>
+        <dd>Ongoing</dd>
+      </div>
+    }
+
     @if (event().properties.category) {
       <div class="panel-row">
         <dt>CATEGORY</dt>
@@ -126,6 +140,23 @@
       <dd class="id-text">{{ event().properties.id }}</dd>
     </div>
   </dl>
+
+  @if (event().properties.eventType === 'volcano' && siblings().length > 1) {
+    <div class="track-section">
+      <h3 class="track-title">Eruption history ({{ siblings().length }} eruptions)</h3>
+      <ul class="track-list">
+        @for (e of eruptionsChronological(); track e.properties.id) {
+          <li class="track-point">
+            <span class="track-date">{{ e.properties.startTimestamp | timeFormat: 'absolute' }}</span>
+            <span class="track-stats">
+              @if (e.properties.vei !== null && e.properties.vei !== undefined) { VEI {{ e.properties.vei }} }
+              @if (e.properties.ongoing) { &nbsp;·&nbsp; <span class="muted">Ongoing</span> }
+            </span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
 
   @if (trackChronological().length > 0) {
     <div class="track-section">

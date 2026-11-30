@@ -28,6 +28,11 @@ export interface GeoJSONProperties {
   basin?: string;
   category?: string;
   track?: CycloneTrackPoint[];
+  // Volcano-specific (see backend GeoJSONFeature.ts)
+  vei?: number;
+  ongoing?: boolean;
+  volcanoNumber?: number;
+  startTimestamp?: number;
 }
 
 export interface GeoJSONFeature {
