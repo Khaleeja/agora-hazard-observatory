@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { BehaviorSubject, catchError, combineLatest, Observable, of, TimeoutError, timeout } from 'rxjs';
+import { BehaviorSubject, catchError, combineLatest, Observable, of, switchMap, TimeoutError, timeout } from 'rxjs';
 import { GeoJSONCollection, GeoJSONFeature } from '../types/GeoJSONFeature';
 import { HttpClient } from '@angular/common/http';
 import { FilterService } from './filter';
@@ -35,8 +35,27 @@ export class EventService {
     combineLatest({
       params: this._filter.getCommitted(),
       types: this._filter.getType(),
-    }).subscribe(({ params, types }) => {
-      this._newSearch(params, types);
+    }).pipe(
+      // switchMap, not a plain subscribe-per-emission: without it, firing a
+      // new search before a slow previous one resolves leaves BOTH HTTP
+      // requests in flight, each independently overwriting _listEvents/
+      // _searchMeta/_loading when it completes — if the older one resolves
+      // last, the UI ends up showing its stale results. switchMap cancels
+      // (aborts) the previous request as soon as a new one starts, so at
+      // most one search is ever in flight.
+      switchMap(({ params, types }) => this._search(params, types)),
+    ).subscribe((collection) => {
+      this._listEvents.next(collection?.features ?? []);
+      this._searchMeta.next(
+        collection
+          ? {
+              total: collection.metadata.total,
+              retrieved: collection.metadata.count,
+              limit: collection.metadata.limit,
+            }
+          : null,
+      );
+      this._loading.next(false);
     });
   }
 
@@ -93,7 +112,7 @@ export class EventService {
     return `Gateway error (${status}) — the server may be restarting. Try again shortly.`;
   }
 
-  private _newSearch(params: EventSearchParams, types: string[]): void {
+  private _search(params: EventSearchParams, types: string[]): Observable<GeoJSONCollection | null> {
     this._loading.next(true);
     this._error.next(null);
     const url = new URL('/api/events/search', window.location.origin);
@@ -129,44 +148,29 @@ export class EventService {
     }
     url.searchParams.set('orderby', params.orderby === 1 ? 'asc' : 'desc');
 
-    this._http.get<GeoJSONCollection>(url.toString())
-      .pipe(
-        timeout(15_000),
-        catchError((err) => {
-          if (err instanceof TimeoutError) {
-            this._error.next('Request timed out. The server is not responding.');
-          } else if (err.status === 400) {
-            this._error.next('Invalid search parameters.');
-          } else if (err.status === 422) {
-            const detail = err.error?.message ?? err.error?.detail ?? '';
-            this._error.next(
-              detail
-                ? `Invalid filters: ${detail}`
-                : 'Invalid filter combination — check date range and magnitude values.',
-            );
-          } else if (err.status === 500) {
-            this._error.next('The server encountered an internal error. Try again in a moment.');
-          } else if (err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504) {
-            this._error.next(this._describeUnreachable(err.status, types));
-          } else {
-            this._error.next(`Unexpected error (${err.status ?? 'unknown'}). Refresh the page or try again.`);
-          }
-          this._loading.next(false);
-          return of(null as GeoJSONCollection | null);
-        }),
-      )
-      .subscribe((collection: GeoJSONCollection | null) => {
-        this._listEvents.next(collection?.features ?? []);
-        this._searchMeta.next(
-          collection
-            ? {
-                total: collection.metadata.total,
-                retrieved: collection.metadata.count,
-                limit: collection.metadata.limit,
-              }
-            : null,
-        );
-        this._loading.next(false);
-      });
+    return this._http.get<GeoJSONCollection>(url.toString()).pipe(
+      timeout(15_000),
+      catchError((err) => {
+        if (err instanceof TimeoutError) {
+          this._error.next('Request timed out. The server is not responding.');
+        } else if (err.status === 400) {
+          this._error.next('Invalid search parameters.');
+        } else if (err.status === 422) {
+          const detail = err.error?.message ?? err.error?.detail ?? '';
+          this._error.next(
+            detail
+              ? `Invalid filters: ${detail}`
+              : 'Invalid filter combination — check date range and magnitude values.',
+          );
+        } else if (err.status === 500) {
+          this._error.next('The server encountered an internal error. Try again in a moment.');
+        } else if (err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504) {
+          this._error.next(this._describeUnreachable(err.status, types));
+        } else {
+          this._error.next(`Unexpected error (${err.status ?? 'unknown'}). Refresh the page or try again.`);
+        }
+        return of(null as GeoJSONCollection | null);
+      }),
+    );
   }
 }

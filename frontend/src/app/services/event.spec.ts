@@ -101,6 +101,18 @@ describe('EventService', () => {
     expect(error).toContain('internal error');
   });
 
+  describe('overlapping searches', () => {
+    it('cancels the previous request instead of letting it resolve later and overwrite newer results', () => {
+      const staleReq = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
+
+      TestBed.inject(FilterService).toggleEventType({ name: 'cyclone', status: false });
+      expect(staleReq.cancelled).toBe(true);
+
+      const freshReq = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
+      freshReq.flush(mockCollection([mockFeature()]));
+    });
+  });
+
   describe('cyclone-aware filtering', () => {
     // Every registered type (earthquake + cyclone + volcano) is active by
     // default (see FilterService) — so the very first request already
