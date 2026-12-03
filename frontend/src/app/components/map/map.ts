@@ -355,7 +355,14 @@ export class MapComponent {
 
   private _refreshMarkers(events: GeoJSONFeature[]): void {
     this._dataSource.entities.removeAll();
-    const asOf = this._asOf();
+    // untracked: this runs inside the effect that re-renders markers when
+    // _eventItems() changes (see the constructor). Reading _asOf() here
+    // without untracked would make it a dependency of THAT effect too —
+    // and EventService updates _asOf as soon as a search starts, before
+    // the new events arrive, so every search would trigger a full,
+    // wasted rebuild of the (still old) marker set, immediately followed
+    // by the real one once events() actually updates.
+    const asOf = untracked(this._asOf);
 
     for (const group of groupEvents(events)) {
       const strategy = EVENT_TYPE_REGISTRY.get(group.representative.properties.eventType);
