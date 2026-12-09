@@ -1,6 +1,8 @@
 <p-card
-  role="button"
-  tabindex="0"
+  role="option"
+  [attr.id]="id()"
+  [attr.tabindex]="active() ? 0 : -1"
+  [attr.aria-selected]="active()"
   [attr.aria-label]="cardLabel()"
   (click)="selected.emit(event())"
   (keydown.enter)="selected.emit(event())"

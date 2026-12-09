@@ -49,6 +49,16 @@ describe('EventDetail', () => {
     });
     expect(screen.getByText(/hours ago/)).toBeTruthy();
   });
+
+  it('is only a real Tab stop when active (roving tabindex)', async () => {
+    const { rerender } = await render(EventDetail, {
+      componentInputs: { event: mockEvent(), active: false },
+    });
+    expect(screen.getByRole('option').getAttribute('tabindex')).toBe('-1');
+
+    await rerender({ componentInputs: { event: mockEvent(), active: true } });
+    expect(screen.getByRole('option').getAttribute('tabindex')).toBe('0');
+  });
 });
 
 const mockCyclone = (): GeoJSONFeature => ({

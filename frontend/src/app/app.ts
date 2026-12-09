@@ -60,8 +60,12 @@ export class App {
   protected readonly activeTypes = toSignal(this._filterService.getType(), { initialValue: ['earthquake'] });
 
   @ViewChild(FilterBar) private _filterBar?: FilterBar;
+  @ViewChild(EventListComponent) private _eventList?: EventListComponent;
 
-  private _lastFocusedCard: HTMLElement | null = null;
+  // The id of whatever event was selected before a map popup / mobile dialog
+  // opened — looked up by id rather than a stored DOM node, since the list
+  // virtualizes its rows and can destroy/recycle any of them at any time.
+  private _lastFocusedEventId: string | null = null;
 
   constructor() {
     this._eventService.getError()
@@ -102,6 +106,7 @@ export class App {
     ).subscribe(() => {
       if (this._isMobile()) this.mobileTab.set('filter');
     });
+
   }
 
   protected dailyAndSwitchTab(): void {
@@ -110,7 +115,7 @@ export class App {
   }
 
   protected onEventSelected(event: GeoJSONFeature): void {
-    this._lastFocusedCard = document.activeElement as HTMLElement;
+    this._lastFocusedEventId = event.properties.id;
     if (this._isMobile()) {
       this.mobileDialogEvent.set(event);
       setTimeout(() => document.querySelector<HTMLElement>('.mobile-dialog-close')?.focus(), 100);
@@ -121,11 +126,15 @@ export class App {
 
   protected closeMobileDialog(): void {
     this.mobileDialogEvent.set(null);
-    setTimeout(() => this._lastFocusedCard?.focus(), 50);
+    setTimeout(() => this._restoreLastFocus(), 50);
   }
 
   protected returnFocusToLastCard(): void {
-    setTimeout(() => this._lastFocusedCard?.focus(), 50);
+    setTimeout(() => this._restoreLastFocus(), 50);
+  }
+
+  private _restoreLastFocus(): void {
+    if (this._lastFocusedEventId) this._eventList?.focusEvent(this._lastFocusedEventId);
   }
 
   protected skipToFilterForm(event: Event): void {

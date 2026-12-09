@@ -15,6 +15,11 @@ export class EventDetail {
   readonly position = input<{ index: number; total: number } | undefined>(undefined);
   // The search's 'to' boundary (or now, if unbounded) — see pointAsOf.
   readonly asOf = input<number>(Date.now());
+  // Roving-tabindex: only the active row is a real Tab stop, and `id` lets
+  // EventListComponent find+focus a specific row's DOM node — see
+  // EventListComponent._moveActiveTo.
+  readonly active = input(false);
+  readonly id = input<string | undefined>(undefined);
   readonly selected = output<GeoJSONFeature>();
 
   protected severityIcon(severity: string): string {

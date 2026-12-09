@@ -6,16 +6,34 @@
   } @else if (events().length === 0) {
     <p class="list-status" role="status">No events to show.</p>
   } @else {
-    @for (event of events(); track event.properties.id; let i = $index) {
-      @if (i > 0 && i % 10 === 0) {
-        <button type="button" class="sr-only-focusable" (click)="backToTop()">Back to top of list</button>
-      }
-      <app-event-detail
-        [event]="event"
-        [position]="{ index: i, total: events().length }"
-        [asOf]="asOf()"
-        (selected)="eventSelected.emit($event)"
-      />
-    }
+    <button type="button" class="sr-only-focusable" (click)="backToTop()">Back to top of list</button>
+    <!--
+      role="application" forces NVDA/JAWS to keep routing arrow keys to the
+      page instead of their own browse-mode virtual cursor, which the
+      role="listbox" below isn't reliably enough to trigger on its own
+      (confirmed empirically — NVDA stayed in browse mode despite correct
+      listbox/option roles, needing a manual NVDA+Space toggle). Scoped to
+      this element only, so it doesn't affect the rest of the page.
+    -->
+    <div class="events-region" role="application" aria-label="Events list, use arrow keys to navigate">
+      <cdk-virtual-scroll-viewport
+        class="events-viewport"
+        role="listbox"
+        aria-label="Events"
+        [itemSize]="rowHeight"
+        (keydown)="onListKeydown($event)"
+      >
+        <app-event-detail
+          *cdkVirtualFor="let event of events(); trackBy: trackById; let i = index"
+          [id]="rowId(event)"
+          [event]="event"
+          [position]="{ index: i, total: events().length }"
+          [asOf]="asOf()"
+          [active]="i === clampedActiveIndex()"
+          (focusin)="onRowFocus(i)"
+          (selected)="eventSelected.emit($event)"
+        />
+      </cdk-virtual-scroll-viewport>
+    </div>
   }
 </div>
