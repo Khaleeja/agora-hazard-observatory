@@ -74,7 +74,7 @@ export class SchedulerService {
       const to = Date.now();
 
       await this._ingestionService.collectNewData(strategy, from, to);
-      this._status.setReady(type);
+      this._status.setReady(type, await this._readRepo.countByType(type));
     } catch (error) {
       this._logger.error("Scheduled ingestion cycle failed", {
         name: strategy.getName(),

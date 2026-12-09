@@ -2,31 +2,20 @@ import { Router } from "express";
 import data from "../package.json";
 import { GeoEventController } from "./controllers/GeoEventController";
 import { IngestionStatusService } from "./services/IngestionStatusService";
-import { IEventReadRepository } from "./repositories/IEventReadRepository";
 
 export function createRouter(
   controller: GeoEventController,
   status: IngestionStatusService,
-  repository: IEventReadRepository,
 ): Router {
   const router = Router();
 
-  router.get("/health", async (_req, res) => {
+  router.get("/health", (_req, res) => {
+    // Each type's document count is already in `ingestion` — computed once
+    // per ingestion cycle by StartupService/SchedulerService, not here. An
+    // exact countDocuments() per type on every single health check (polled
+    // every 30s by every client) was the same COUNT_SCAN cost already
+    // fixed for search — see IngestionStatusService.
     const ingestion = status.getAll();
-    // A live count per type, not just the in-memory load state — "ready"
-    // alone doesn't tell a caller whether that just means "ready, 0 events"
-    // right after a fresh start vs. actually populated.
-    const counts = await Promise.all(
-      Object.keys(ingestion).map(
-        async (type) => [type, await repository.countByType(type)] as const,
-      ),
-    );
-    const withCounts = Object.fromEntries(
-      Object.entries(ingestion).map(([type, s]) => [
-        type,
-        { ...s, count: counts.find(([t]) => t === type)?.[1] ?? 0 },
-      ]),
-    );
     const degraded = Object.values(ingestion).some((s) => s.state === "failed");
 
     // 200 even when degraded: the process itself is up and can still serve
@@ -37,7 +26,7 @@ export function createRouter(
       status: degraded ? "degraded" : "ok",
       uptime: process.uptime(),
       version: data.version,
-      ingestion: withCounts,
+      ingestion,
     });
   });
 

@@ -88,7 +88,7 @@ export class StartupService {
       const dbStatus = await this._db.isEmpty(type);
       if (dbStatus) await this._reconstructDB(strategy);
       else await this._updateDB(strategy);
-      this._status.setReady(type);
+      this._status.setReady(type, await this._db.countByType(type));
     } catch (error) {
       // Deliberately not rethrown: one phenomenon's failed initial load
       // must not prevent the others from loading, or take the already-

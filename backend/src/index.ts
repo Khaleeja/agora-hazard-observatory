@@ -60,7 +60,7 @@ async function main() {
   const searchService = new EventSearchService(registry, repository, dto);
   const controller = new GeoEventController(registry, searchService);
 
-  app.use("/api/", createRouter(controller, status, repository));
+  app.use("/api/", createRouter(controller, status));
 
   // Not awaited: start() itself returns as soon as the server is listening,
   // running the initial data load in the background — see StartupService.

@@ -6,7 +6,6 @@ import { SearchValidationError } from "../errors/SearchValidationError";
 import { createRouter } from "../routes";
 import { EventSearchService } from "../services/EventSearchService";
 import { IngestionStatusService } from "../services/IngestionStatusService";
-import { IEventReadRepository } from "../repositories/IEventReadRepository";
 import { GeoJSONFeature } from "../types/GeoJSONFeature";
 
 const EMPTY_COLLECTION = {
@@ -27,9 +26,6 @@ const makeFeature = (): GeoJSONFeature =>
     geometry: { type: "Point", coordinates: [0, 0] },
   }) as unknown as GeoJSONFeature;
 
-const makeRepo = (countByType: jest.Mock = jest.fn().mockResolvedValue(0)): IEventReadRepository =>
-  ({ countByType } as unknown as IEventReadRepository);
-
 const makeApp = (overrides: Partial<EventSearchService> = {}, status = new IngestionStatusService()) => {
   const service = {
     searchEvents: jest.fn().mockResolvedValue(EMPTY_COLLECTION),
@@ -41,7 +37,7 @@ const makeApp = (overrides: Partial<EventSearchService> = {}, status = new Inges
   app.use(express.json());
   app.use(
     "/api/",
-    createRouter(new GeoEventController(makeRegistry(), service), status, makeRepo()),
+    createRouter(new GeoEventController(makeRegistry(), service), status),
   );
   return { app, service, status };
 };
@@ -228,8 +224,8 @@ describe("GET /api/health", () => {
 
   it("reports status ok when every tracked type is ready", async () => {
     const status = new IngestionStatusService();
-    status.setReady("earthquake");
-    status.setReady("cyclone");
+    status.setReady("earthquake", 1);
+    status.setReady("cyclone", 1);
     const { app } = makeApp({}, status);
 
     const res = await request(app).get("/api/health").expect(200);
@@ -240,7 +236,7 @@ describe("GET /api/health", () => {
 
   it("reports status degraded (still 200) when a type has failed", async () => {
     const status = new IngestionStatusService();
-    status.setReady("earthquake");
+    status.setReady("earthquake", 1);
     status.setFailed("cyclone", new Error("NOAA unreachable"));
     const { app } = makeApp({}, status);
 
@@ -252,23 +248,13 @@ describe("GET /api/health", () => {
     });
   });
 
-  it("includes a live per-type document count alongside the load state", async () => {
+  it("includes each type's document count as recorded by the last ingestion cycle", async () => {
+    // Deliberately NOT re-queried per request — see IngestionStatusService.
+    // setReady's count comment. This asserts /health just reflects
+    // whatever was last recorded, without touching the repository at all.
     const status = new IngestionStatusService();
-    status.setReady("earthquake");
-    const countByType = jest.fn().mockResolvedValue(4242);
-    const app = express();
-    app.use(express.json());
-    app.use(
-      "/api/",
-      createRouter(
-        new GeoEventController(
-          makeRegistry(),
-          { searchEvents: jest.fn(), getEventById: jest.fn() } as unknown as EventSearchService,
-        ),
-        status,
-        makeRepo(countByType),
-      ),
-    );
+    status.setReady("earthquake", 4242);
+    const { app } = makeApp({}, status);
 
     const res = await request(app).get("/api/health").expect(200);
     expect(res.body.ingestion.earthquake.count).toBe(4242);

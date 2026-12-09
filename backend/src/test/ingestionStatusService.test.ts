@@ -12,12 +12,13 @@ describe("IngestionStatusService", () => {
     expect(status.getAll().earthquake).toMatchObject({ state: "loading" });
   });
 
-  it("setReady marks a type as ready and stamps lastUpdated", () => {
+  it("setReady marks a type as ready, stamps lastUpdated, and stores the count", () => {
     const status = new IngestionStatusService();
-    status.setReady("earthquake");
+    status.setReady("earthquake", 4242);
     const entry = status.getAll().earthquake;
     expect(entry.state).toBe("ready");
     expect(typeof entry.lastUpdated).toBe("number");
+    expect(entry.count).toBe(4242);
   });
 
   it("setFailed records the error message", () => {
@@ -35,18 +36,20 @@ describe("IngestionStatusService", () => {
     expect(status.getAll().cyclone.error).toBe("plain string failure");
   });
 
-  it("keeps the last successful lastUpdated after a later failure", () => {
+  it("keeps the last successful lastUpdated and count after a later failure", () => {
     const status = new IngestionStatusService();
-    status.setReady("cyclone");
+    status.setReady("cyclone", 100);
     const readyTime = status.getAll().cyclone.lastUpdated;
 
     status.setFailed("cyclone", new Error("down"));
-    expect(status.getAll().cyclone.lastUpdated).toBe(readyTime);
+    const entry = status.getAll().cyclone;
+    expect(entry.lastUpdated).toBe(readyTime);
+    expect(entry.count).toBe(100);
   });
 
-  it("setLoading after a failure keeps the previous lastUpdated, not the failure", () => {
+  it("setLoading after a failure keeps the previous lastUpdated and count, not the failure", () => {
     const status = new IngestionStatusService();
-    status.setReady("cyclone");
+    status.setReady("cyclone", 100);
     const readyTime = status.getAll().cyclone.lastUpdated;
     status.setFailed("cyclone", new Error("down"));
 
@@ -54,11 +57,19 @@ describe("IngestionStatusService", () => {
     const entry = status.getAll().cyclone;
     expect(entry.state).toBe("loading");
     expect(entry.lastUpdated).toBe(readyTime);
+    expect(entry.count).toBe(100);
+  });
+
+  it("a later setReady replaces the previous count, not just lastUpdated", () => {
+    const status = new IngestionStatusService();
+    status.setReady("earthquake", 100);
+    status.setReady("earthquake", 150);
+    expect(status.getAll().earthquake.count).toBe(150);
   });
 
   it("tracks multiple types independently", () => {
     const status = new IngestionStatusService();
-    status.setReady("earthquake");
+    status.setReady("earthquake", 1);
     status.setFailed("cyclone", new Error("down"));
 
     const all = status.getAll();
