@@ -75,6 +75,29 @@
       </div>
     }
 
+    @if (event().properties.burntAreaHectares !== null && event().properties.burntAreaHectares !== undefined) {
+      <div class="panel-row">
+        <dt>BURNT AREA</dt>
+        <dd>{{ event().properties.burntAreaHectares }} ha</dd>
+      </div>
+    }
+
+    @if (event().properties.country) {
+      <div class="panel-row">
+        <dt>COUNTRY</dt>
+        <dd>{{ event().properties.country }}</dd>
+      </div>
+    }
+
+    @if (event().properties.eventType === 'wildfire' && event().properties.startTimestamp !== null && event().properties.startTimestamp !== undefined) {
+      <div class="panel-row">
+        <dt>PERIOD</dt>
+        <dd>
+          {{ event().properties.startTimestamp | timeFormat: 'absolute' }} – {{ event().properties.timestamp | timeFormat: 'absolute' }}
+        </dd>
+      </div>
+    }
+
     <div class="panel-row">
       <dt>SOURCE</dt>
       <dd>{{ event().properties.source }}</dd>
@@ -131,6 +154,14 @@
           <span class="muted block-line" aria-hidden="true">
             as of {{ event().properties.timestamp | timeFormat: 'absolute' }}
           </span>
+        </dd>
+      </div>
+    } @else if (polygonCentroid(); as centroid) {
+      <div class="panel-row">
+        <dt>APPROX. CENTER</dt>
+        <dd>
+          {{ formatLat(centroid[1]) }}, {{ formatLon(centroid[0]) }}
+          <span class="muted block-line" aria-hidden="true">Full burnt-area perimeter shown on the map</span>
         </dd>
       </div>
     }

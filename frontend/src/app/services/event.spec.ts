@@ -124,7 +124,7 @@ describe('EventService', () => {
     it('every type active by default, with minmag and the 24h daily window (unchanged behaviour)', () => {
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
       const types = new URL(req.request.url).searchParams.getAll('type');
-      expect(types).toEqual(['earthquake', 'cyclone', 'volcano']);
+      expect(types).toEqual(['earthquake', 'cyclone', 'volcano', 'wildfire']);
       expect(req.request.url).toContain('minmag=');
       const from = new URL(req.request.url).searchParams.get('from');
       expect(from).not.toBeNull();
@@ -193,7 +193,7 @@ describe('EventService', () => {
       // selectable type alongside earthquake).
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
       const types = new URL(req.request.url).searchParams.getAll('type');
-      expect(types).toEqual(['earthquake', 'cyclone', 'volcano']);
+      expect(types).toEqual(['earthquake', 'cyclone', 'volcano', 'wildfire']);
       req.flush(mockCollection([]));
     });
 
@@ -216,7 +216,7 @@ describe('EventService', () => {
       TestBed.inject(FilterService).toggleEventType({ name: 'cyclone', status: false });
 
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
-      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano']);
+      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano', 'wildfire']);
       req.flush(mockCollection([]));
     });
 
@@ -231,8 +231,8 @@ describe('EventService', () => {
 
       const req = httpMock.expectOne((r) => r.url.includes('/api/events/search'));
       // Re-enabling appends rather than reinserting in registry order (see
-      // FilterService.toggleEventType) — "volcano" stays ahead of "cyclone".
-      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano', 'cyclone']);
+      // FilterService.toggleEventType) — "volcano"/"wildfire" stay ahead of "cyclone".
+      expect(new URL(req.request.url).searchParams.getAll('type')).toEqual(['earthquake', 'volcano', 'wildfire', 'cyclone']);
       req.flush(mockCollection([]));
     });
   });

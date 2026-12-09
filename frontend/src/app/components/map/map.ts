@@ -501,6 +501,24 @@ export class MapComponent {
       return;
     }
 
+    if (event.geometry.type === 'Polygon' || event.geometry.type === 'MultiPolygon') {
+      // A wildfire's burnt-area perimeter, like a cyclone's track, can be
+      // too large to show at a fixed close-up altitude — fit the whole
+      // shape (all rings, including any disjoint ones in a MultiPolygon)
+      // on screen instead.
+      const polygons = event.geometry.type === 'Polygon'
+        ? [event.geometry.coordinates as number[][][]]
+        : (event.geometry.coordinates as number[][][][]);
+      const positions = polygons.flatMap((rings) => rings[0]).map(([lon, lat]) => Cesium.Cartesian3.fromDegrees(lon, lat));
+      const sphere = Cesium.BoundingSphere.fromPoints(positions);
+      sphere.radius *= 1.3;
+      this._viewer.camera.flyToBoundingSphere(sphere, {
+        duration: fromList ? 1.5 : 1.0,
+        offset: new Cesium.HeadingPitchRange(0, -Cesium.Math.PI_OVER_TWO, 0),
+      });
+      return;
+    }
+
     // Same "as of the search" resolution as the passive pin (pointAsOf), so
     // flying to an event lands exactly where its marker was drawn.
     const target = pointAsOf(event, this._asOf());

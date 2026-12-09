@@ -1,6 +1,6 @@
 export interface GeoJSONGeometry {
-  type: 'Point' | 'LineString' | 'Polygon';
-  coordinates: number[] | number[][] | number[][][];
+  type: 'Point' | 'LineString' | 'Polygon' | 'MultiPolygon';
+  coordinates: number[] | number[][] | number[][][] | number[][][][];
 }
 
 export interface CycloneTrackPoint {
@@ -33,6 +33,9 @@ export interface GeoJSONProperties {
   ongoing?: boolean;
   volcanoNumber?: number;
   startTimestamp?: number;
+  // Wildfire-specific (see backend GeoJSONFeature.ts)
+  burntAreaHectares?: number;
+  country?: string;
 }
 
 export interface GeoJSONFeature {
