@@ -28,5 +28,8 @@ export interface GeoJSONFeature {
     vei?: number; // Volcanic Explosivity Index, raw (0-8); absent when GVP has no VEI assessment
     ongoing?: boolean; // true only for GVPEruptions1960Adapter entries GVP itself still flags as continuing; absent (not false) for historical entries, which have no such concept
     volcanoNumber?: number; // Smithsonian VNUM — stable across both GVP layers, kept for reference/future cross-referencing
+    // ── Wildfire-specific (optional; populated by GDACSWildfireAdapter) ───
+    burntAreaHectares?: number; // GDACS/GWIS's own burnt-area estimate for the event
+    country?: string; // GDACS's primary affected country for the event
   };
 }

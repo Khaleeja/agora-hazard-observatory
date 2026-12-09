@@ -8,6 +8,7 @@ import { SchedulerService } from "./services/SchedulerService";
 import { USGSStrategy } from "./strategies/USGSStrategy";
 import { IBTrACSStrategy } from "./strategies/IBTrACSStrategy";
 import { GVPStrategy } from "./strategies/GVPStrategy";
+import { GDACSWildfireStrategy } from "./strategies/GDACSWildfireStrategy";
 import { connectDB } from "./configs/DBConnection";
 import { GeoEventRepository } from "./repositories/GeoEventRepository";
 import { createRouter } from "./routes";
@@ -36,6 +37,7 @@ async function main() {
   registry.register(new USGSStrategy()); // ora anche EarthquakePlugin
   registry.register(new IBTrACSStrategy()); // ora anche CyclonePlugin
   registry.register(new GVPStrategy());
+  registry.register(new GDACSWildfireStrategy());
 
   const repository = new GeoEventRepository(registry, db);
   await repository.ensureIndexes();
@@ -43,7 +45,7 @@ async function main() {
   const status = new IngestionStatusService();
   const ingestionService = new IngestionService(repository);
   const scheduler = new SchedulerService(
-    [new USGSStrategy(), new IBTrACSStrategy(), new GVPStrategy()],
+    [new USGSStrategy(), new IBTrACSStrategy(), new GVPStrategy(), new GDACSWildfireStrategy()],
     ingestionService,
     repository,
     status,
