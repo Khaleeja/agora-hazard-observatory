@@ -345,7 +345,12 @@ export class MapComponent {
         ? Math.min(Math.floor(+event.properties.magnitude), 10).toString()
         : event.properties.vei != null
           ? `V${event.properties.vei}`
-          : '?');
+          : event.properties.burntAreaHectares != null
+            ? // Burnt area in hectares, compacted to fit a pin (e.g. 12660 -> '12k').
+              event.properties.burntAreaHectares >= 1000
+              ? `${Math.round(event.properties.burntAreaHectares / 1000)}k`
+              : Math.round(event.properties.burntAreaHectares).toString()
+            : '?');
     const key = `${sev}-${label}`;
     if (!this._pinCache.has(key)) {
       this._pinCache.set(key, this._pinBuilder.fromText(label, this._severityColor(sev), 48).toDataURL());
