@@ -13,6 +13,13 @@ function sleep(ms: number) {
   });
 }
 
+// A single batch failure is often just a transient network hiccup, not a
+// real reason to drop the whole window — especially for a historical
+// backfill, which only runs once (while the DB is empty) and never revisits
+// a window it has already skipped. Retrying a few times here turns an
+// occasional timeout into a brief delay instead of a permanent data gap.
+const MAX_BATCH_ATTEMPTS = 3;
+
 export class IngestionService {
   private readonly _logger = createModuleLogger("Ingestion Service");
 
@@ -58,31 +65,49 @@ export class IngestionService {
         from: cursor,
         to: batchEnd,
       });
-      try {
-        const feature = await strategy.fetch(cursor, batchEnd);
+      let lastError: unknown;
+      for (let attempt = 1; attempt <= MAX_BATCH_ATTEMPTS; attempt++) {
+        try {
+          const feature = await strategy.fetch(cursor, batchEnd);
 
-        const progress = ((batchIndex / totalBatches) * 100).toFixed(1);
-        this._logger.verbose("Progress...", {
-          name: strategy.getName(),
-          event: strategy.getEventType(),
-          date: new Date(cursor).toISOString(),
-          progress: progress,
-          batchIndex: batchIndex,
-          totalBatches: totalBatches,
-          nEvents: feature.length,
-        });
-        const saved = await this._dbWrite.insertBatchEvents(
-          strategy.getEventType(),
-          feature,
-        );
-        eventCounter += saved;
-      } catch (error) {
+          const progress = ((batchIndex / totalBatches) * 100).toFixed(1);
+          this._logger.verbose("Progress...", {
+            name: strategy.getName(),
+            event: strategy.getEventType(),
+            date: new Date(cursor).toISOString(),
+            progress: progress,
+            batchIndex: batchIndex,
+            totalBatches: totalBatches,
+            nEvents: feature.length,
+          });
+          const saved = await this._dbWrite.insertBatchEvents(
+            strategy.getEventType(),
+            feature,
+          );
+          eventCounter += saved;
+          lastError = undefined;
+          break;
+        } catch (error) {
+          lastError = error;
+          if (attempt < MAX_BATCH_ATTEMPTS) {
+            this._logger.verbose("Batch attempt failed, retrying...", {
+              name: strategy.getName(),
+              event: strategy.getEventType(),
+              from: cursor,
+              to: batchEnd,
+              attempt: attempt,
+              error: serializeError(error),
+            });
+          }
+        }
+      }
+      if (lastError) {
         this._logger.warn("Batch failed! Skipping...", {
           name: strategy.getName(),
           event: strategy.getEventType(),
           from: cursor,
           to: batchEnd,
-          error: serializeError(error),
+          error: serializeError(lastError),
         });
       }
 

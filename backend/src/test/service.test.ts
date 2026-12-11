@@ -18,6 +18,7 @@ const makeRepo = (
   getLastEventTime: jest.fn().mockResolvedValue(null),
   getDailyEvents: jest.fn().mockResolvedValue([]),
   getSearchEvents: jest.fn().mockResolvedValue([]),
+  findOldestUnresolvedPerimeter: jest.fn().mockResolvedValue(null),
   ...overrides,
 });
 

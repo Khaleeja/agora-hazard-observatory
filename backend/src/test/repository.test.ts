@@ -216,9 +216,32 @@ describe("GeoEventRepository.insertBatchEvents", () => {
     const repo = new GeoEventRepository(makeRegistry(), db);
     await repo.insertBatchEvents("earthquake", [makeEvent("x", 1)]);
     const ops = bulkWrite.mock.calls[0][0];
-    expect(ops[0].updateOne.update.$set).toBeDefined();
+    expect(ops[0].updateOne.update[0].$set).toBeDefined();
+    expect(ops[0].updateOne.update[0].$set.properties).toEqual(makeEvent("x", 1).properties);
     expect(ops[0].updateOne.upsert).toBe(true);
     expect(ops[0].updateOne.filter["properties.id"]).toBe("x");
+  });
+
+  it("never lets a new write downgrade an already-stored Polygon/MultiPolygon back to a Point", async () => {
+    // Can't run the real aggregation pipeline against a mock — asserting the
+    // $cond shape directly is the next best guard against a regression here
+    // (see GDACSWildfireStrategy/GDACSEnrichmentService for why this matters).
+    const bulkWrite = jest.fn().mockResolvedValue({ upsertedCount: 0, modifiedCount: 1, matchedCount: 1 });
+    const { db } = makeDb({ bulkWrite });
+    const repo = new GeoEventRepository(makeRegistry(), db);
+    const event = makeEvent("x", 1, "wildfire");
+
+    await repo.insertBatchEvents("wildfire", [event]);
+
+    const ops = bulkWrite.mock.calls[0][0];
+    const geometryExpr = ops[0].updateOne.update[0].$set.geometry;
+    expect(geometryExpr).toEqual({
+      $cond: [
+        { $in: ["$geometry.type", ["Polygon", "MultiPolygon"]] },
+        "$geometry",
+        event.geometry,
+      ],
+    });
   });
 });
 

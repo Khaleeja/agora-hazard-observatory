@@ -50,6 +50,7 @@ export class GDACSWildfireAdapter extends Adapter<GDACSWildfireInput[]> {
         location: p.country ?? p.name,
         burntAreaHectares: p.severitydata.severity,
         country: p.country,
+        episodeId: p.episodeid,
       },
     }));
   }

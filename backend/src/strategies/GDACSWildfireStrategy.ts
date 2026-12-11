@@ -1,13 +1,18 @@
 /**
  * GDACSWildfireStrategy.ts
  * Concrete ingestion strategy for GDACS's wildfire (WF) events, themselves
- * sourced from GWIS. Unlike USGS/IBTrACS/GVP, this source needs a second,
- * per-event round trip (the event-list endpoint only ever returns a
- * centroid point; the real burn-scar polygon, when GWIS has delineated
- * one, lives behind a separate per-event polygon endpoint) — and, unlike
- * GVP/IBTrACS's single bulk call, the event-list endpoint silently caps at
- * ~100 results total (confirmed live), so requested windows are split into
- * fixed batches rather than read in one shot.
+ * sourced from GWIS. Unlike GVP/IBTrACS's single bulk call, the event-list
+ * endpoint silently caps at ~100 results total (confirmed live), so
+ * requested windows are split into fixed batches rather than read in one
+ * shot.
+ *
+ * fetch() only ever uses the event-list's own centroid Point — it never
+ * calls the per-event polygon endpoint. Resolving a real burnt-area
+ * perimeter for each of GDACS's ~2500 historical wildfires during
+ * ingestion itself would mean thousands of extra requests; resolvePerimeter()
+ * is exposed separately for GDACSEnrichmentService, which fetches real
+ * perimeters in the background, one at a time, independent of ingestion, so
+ * a historical backfill never needs more than one request per batch.
  */
 
 import { Filter } from "mongodb";
@@ -22,7 +27,6 @@ import { IPhenomenonPlugin } from "../plugins/IPhenomenonPlugin";
 import { EventSearchParams } from "../types/EventSearchParams";
 import {
   GDACSEventListResponse,
-  GDACSEventProperties,
   GDACSPolygonResponse,
 } from "../types/GDACSResponse";
 import { GeoJSONFeature } from "../types/GeoJSONFeature";
@@ -34,12 +38,69 @@ function formatDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+type Ring = Extract<GeoJSONGeometry, { type: "Polygon" }>["coordinates"][number];
+
+// A valid ring needs at least 3 distinct vertices (plus the closing repeat
+// of the first). GWIS's satellite-derived polygons occasionally include a
+// "hole" that's really just one point repeated 4 times — noise from their
+// vectorization pipeline, confirmed live (2026-12-11).
+function isDegenerateRing(ring: Ring): boolean {
+  const distinct = new Set(ring.map((point) => point.join(",")));
+  return distinct.size < 3;
+}
+
+// Drops degenerate rings (and whole polygons, for a MultiPolygon) before
+// storage — MongoDB's 2dsphere index rejects them outright ("Can't extract
+// geo keys"), which would otherwise make the entire perimeter unstorable.
+// Returns null when nothing usable survives, so the caller can fall back to
+// the centroid instead.
+export function sanitizeGeometry(geometry: GeoJSONGeometry): GeoJSONGeometry | null {
+  if (geometry.type === "Polygon") {
+    const rings = geometry.coordinates.filter((ring) => !isDegenerateRing(ring));
+    if (rings.length === 0) return null; // the exterior ring itself was degenerate
+    return { type: "Polygon", coordinates: rings };
+  }
+  if (geometry.type === "MultiPolygon") {
+    const polygons = geometry.coordinates
+      .map((rings) => rings.filter((ring) => !isDegenerateRing(ring)))
+      .filter((rings) => rings.length > 0);
+    if (polygons.length === 0) return null;
+    return { type: "MultiPolygon", coordinates: polygons };
+  }
+  return geometry;
+}
+
 export class GDACSWildfireStrategy implements IPhenomenonPlugin {
   private readonly _logger = createModuleLogger("GDACS Wildfire Strategy");
   private readonly _adapter = new GDACSWildfireAdapter();
   private readonly _name = "GDACS API";
+  private _lastRequestAt = 0;
+  // Ingestion (fetch) and GDACSEnrichmentService call _request() on this
+  // same instance from two independent async chains. Without this chain,
+  // two concurrent callers could both read the same stale _lastRequestAt,
+  // both compute "the minimum gap already passed", and fire within ms of
+  // each other — defeating the whole point of the throttle. Chaining onto
+  // whatever's already queued fully serializes every wait-then-timestamp
+  // check.
+  private _throttleQueue: Promise<void> = Promise.resolve();
+
+  // Waits out whatever's left of the minimum gap since our last request —
+  // see GDACSConfig.MinRequestIntervalMs for why this is small, not the
+  // 60s originally (and incorrectly) assumed to be required.
+  private _throttle(): Promise<void> {
+    const runAfterPrevious = this._throttleQueue.then(async () => {
+      const sinceLastRequest = Date.now() - this._lastRequestAt;
+      const minWait = GDACSConfig.MinRequestIntervalMs - sinceLastRequest;
+      if (minWait > 0) await sleep(minWait);
+      this._lastRequestAt = Date.now();
+    });
+    this._throttleQueue = runAfterPrevious;
+    return runAfterPrevious;
+  }
 
   private async _request<T>(path: string, params: Record<string, string>): Promise<T> {
+    await this._throttle();
+
     const url = new URL(GDACSConfig.BaseUrl + path);
     for (const [key, value] of Object.entries(params)) {
       url.searchParams.set(key, value);
@@ -49,6 +110,15 @@ export class GDACSWildfireStrategy implements IPhenomenonPlugin {
     this._logger.http(`${this._name} request`, { url: url.toString() });
     try {
       res = await fetch(url, {
+        // "Connection: close" avoids reusing a pooled TCP socket across the
+        // gap _throttle() enforces between requests — a connection left
+        // idle that long may already have been dropped by GDACS's own load
+        // balancer, which can otherwise surface as a client-side timeout on
+        // the next reuse.
+        headers: {
+          "User-Agent": "AGORA-Hazard-Observatory/1.0 (+https://github.com/Khaleeja/agora-hazard-observatory)",
+          Connection: "close",
+        },
         signal: AbortSignal.timeout(GDACSConfig.RequestTimeout),
       });
     } catch (error) {
@@ -69,38 +139,42 @@ export class GDACSWildfireStrategy implements IPhenomenonPlugin {
   // Prefers the real delineated perimeter (Polygon/MultiPolygon) when GWIS
   // has one for this event/episode; falls back to the centroid Point
   // (always present) for small/newly-detected fires GWIS hasn't mapped yet.
-  private async _resolveGeometry(
-    event: GDACSEventProperties,
-  ): Promise<GeoJSONGeometry> {
+  // Only called by GDACSEnrichmentService — see the class-level comment for
+  // why fetch() itself never calls this.
+  public async resolvePerimeter(eventId: number, episodeId: number): Promise<GeoJSONGeometry> {
     const data = await this._request<GDACSPolygonResponse>(GDACSConfig.PolygonPath, {
       eventtype: "WF",
-      eventid: String(event.eventid),
-      episodeid: String(event.episodeid),
+      eventid: String(eventId),
+      episodeid: String(episodeId),
     });
+    const centroid = data.features.find((f) => f.geometry.type === "Point")?.geometry;
     const perimeter = data.features.find(
       (f) => f.geometry.type === "Polygon" || f.geometry.type === "MultiPolygon",
     );
-    return (perimeter?.geometry ?? data.features[0]?.geometry) as GeoJSONGeometry;
+    const sanitized = perimeter ? sanitizeGeometry(perimeter.geometry as GeoJSONGeometry) : null;
+    return (sanitized ?? centroid ?? data.features[0]?.geometry) as GeoJSONGeometry;
   }
 
   public async fetch(from: number, to: number): Promise<GeoJSONFeature[]> {
     const list = await this._request<GDACSEventListResponse>(GDACSConfig.EventListPath, {
-      eventtypes: "WF",
+      eventlist: "WF",
       "alertlevel": "green;orange;red",
       fromDate: formatDate(from),
       toDate: formatDate(to),
     });
 
-    // The eventtypes filter isn't reliably honored server-side (confirmed
-    // live — mixed event types still come back) — always filter client-side.
+    // Confirmed against GDACS's own OpenAPI spec (swagger/v1/swagger.json,
+    // 2026-12-11): the real query parameter is "eventlist", not the
+    // "eventtypes" this used to send — which GDACS likely ignored outright,
+    // silently returning every hazard type (not just wildfire) for each
+    // window. Filtering client-side is kept regardless as a safety net,
+    // since the spec doesn't document how reliably this param is honored.
     const wildfires = list.features.filter((f) => f.properties.eventtype === "WF");
 
-    const resolved: GDACSWildfireInput[] = [];
-    for (const feature of wildfires) {
-      const geometry = await this._resolveGeometry(feature.properties);
-      resolved.push({ properties: feature.properties, geometry });
-      await sleep(GDACSConfig.RequestDelay);
-    }
+    const resolved: GDACSWildfireInput[] = wildfires.map((feature) => ({
+      properties: feature.properties,
+      geometry: feature.geometry,
+    }));
 
     return this._adapter.toGeoJSON(resolved);
   }
@@ -109,8 +183,10 @@ export class GDACSWildfireStrategy implements IPhenomenonPlugin {
     return Math.min(cursor + GDACSConfig.BatchStep, to);
   }
 
+  // No extra inter-batch delay needed: _request() already enforces the
+  // minimum gap between requests, including the first one of the next batch.
   public getDelay(): number {
-    return GDACSConfig.RequestDelay;
+    return 0;
   }
 
   public getName(): string {

@@ -220,6 +220,13 @@ export class GeoEventRepository
       .toArray();
   }
 
+  public async findOldestUnresolvedPerimeter(type: string): Promise<GeoJSONFeature | null> {
+    return await this._db.collection<GeoJSONFeature>("events").findOne(
+      { "properties.eventType": type, "geometry.type": "Point" },
+      { sort: { "properties.polygonCheckedAt": 1 } }, // never-checked (missing field) sorts first
+    );
+  }
+
   public async getSearchEvents(
     params: EventSearchParams,
   ): Promise<GeoJSONFeature[]> {
@@ -249,13 +256,29 @@ export class GeoEventRepository
           "properties.source": f.properties.source,
           "properties.id": f.properties.id,
         },
-        update: {
-          $set: {
-            type: f.type,
-            properties: f.properties,
-            geometry: f.geometry,
+        // Pipeline-style update (an array, not a plain $set document) so
+        // geometry can depend on what's already stored: a GDACS wildfire
+        // already enriched with a real burnt-area perimeter (Polygon/
+        // MultiPolygon) must not be silently downgraded back to a centroid
+        // Point by a later routine re-ingest of the same event (see
+        // GDACSWildfireStrategy/GDACSEnrichmentService) — every other
+        // phenomenon's geometry.type never changes, so this is a no-op
+        // for them.
+        update: [
+          {
+            $set: {
+              type: f.type,
+              properties: f.properties,
+              geometry: {
+                $cond: [
+                  { $in: ["$geometry.type", ["Polygon", "MultiPolygon"]] },
+                  "$geometry",
+                  f.geometry,
+                ],
+              },
+            },
           },
-        },
+        ],
         upsert: true,
       },
     }));

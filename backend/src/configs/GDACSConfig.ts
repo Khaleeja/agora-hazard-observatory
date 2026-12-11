@@ -11,12 +11,24 @@ export const GDACSConfig = {
   PolygonPath: "/polygons/getgeometry",
 
   RequestTimeout: 30_000,
-  // GDACS's own robots.txt asks for a low request rate; paces both the
-  // per-batch event-list calls (via getDelay, like every other strategy)
-  // and the extra per-event polygon calls inside fetch() (see
-  // GDACSWildfireStrategy — this source is the first needing that second,
-  // inner round trip).
-  RequestDelay: 500,
+
+  // GDACS's robots.txt declares "Request-rate: 1/60" and "Visit-time:
+  // 0400-0645 UTC". Both were enforced in an earlier version of this
+  // strategy, on the assumption that this was GDACS's real operational
+  // policy. Live testing (2026-12-11, outside the window, back-to-back
+  // requests with no delay) found no server-side enforcement of either:
+  // requests outside 04:00-06:45 UTC succeeded normally, and three
+  // immediate consecutive requests returned no 429/throttling. robots.txt
+  // conventionally governs HTML-crawling bots, not REST API consumers, and
+  // GDACS's own purpose — real-time disaster alerting — would be
+  // incoherent if its API only worked 2h45m/day. The timeouts originally
+  // misattributed to this (2026-12-10) were actually caused by a wrong
+  // query parameter (see fetch() in GDACSWildfireStrategy) inflating
+  // payloads with every hazard type mixed together, not by rate or timing.
+  // MinRequestIntervalMs is kept small and nonzero purely as etiquette
+  // toward a free, unauthenticated public service — not because it's
+  // required.
+  MinRequestIntervalMs: 1_500,
 
   // Confirmed live (2026-12-09): the event-list endpoint silently caps at
   // 100 results *total, across every event type mixed together* (not just

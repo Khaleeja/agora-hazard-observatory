@@ -31,5 +31,12 @@ export interface GeoJSONFeature {
     // ── Wildfire-specific (optional; populated by GDACSWildfireAdapter) ───
     burntAreaHectares?: number; // GDACS/GWIS's own burnt-area estimate for the event
     country?: string; // GDACS's primary affected country for the event
+    // Internal bookkeeping, not part of the public API projection (see
+    // GeoEventRepository._projection) — used by GDACSEnrichmentService to
+    // fetch the real burnt-area perimeter in the background, one event at a
+    // time, instead of during ingestion itself (which would mean one extra
+    // request per wildfire for a historical backfill of thousands).
+    episodeId?: number; // needed to re-query GDACS's polygon endpoint for this event
+    polygonCheckedAt?: number; // last time enrichment checked for a real perimeter; unset = never checked
   };
 }
