@@ -6,6 +6,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 AGORA is versioned as a single product (backend + frontend share one
 version number) under [Semantic Versioning](https://semver.org/).
 
+## [1.0.3] - 2026-12-11
+
+### Added
+
+- New hazard type: wildfires, ingested from [GDACS](https://www.gdacs.org)
+  (sourced from the Global Wildfire Information System, GWIS). Each event
+  renders as a point while its burnt-area perimeter is still being
+  resolved, then upgrades in place to the real polygon/multi-polygon once
+  GWIS delineates it; selecting a wildfire highlights its own shape against
+  overlapping neighbors.
+- Event sidebar list is now virtualized, with full keyboard and
+  screen-reader accessible navigation.
+
+### Changed
+
+- GDACS requests are no longer restricted to a narrow overnight window —
+  live testing showed the API has no such requirement; a short minimum
+  interval between requests is kept instead.
+
+### Fixed
+
+- GDACS wildfire ingestion now uses the correct `eventlist` query parameter
+  (previously `eventtypes`, which silently dropped events behind an
+  unrelated result cap).
+- A batch that fails on a transient network error is now retried instead of
+  leaving a permanent gap in the historical data.
+- Malformed burnt-area perimeters (degenerate, zero-area rings) no longer
+  get rejected by the database and stall enrichment of every other pending
+  event behind them.
+- `/api/health` no longer re-counts every document of every type on each
+  poll.
+- Map markers were being rebuilt twice per search.
+- A new search no longer races a still-running previous one.
+
 ## [1.0.2] - 2026-11-30
 
 ### Added
@@ -74,5 +108,7 @@ Initial public release.
   markers (see the root README for the full pipeline).
 - Docker Compose setup for the full stack (MongoDB + backend + frontend).
 
+[1.0.3]: https://github.com/Khaleeja/agora-hazard-observatory/releases/tag/v1.0.3
+[1.0.2]: https://github.com/Khaleeja/agora-hazard-observatory/releases/tag/v1.0.2
 [1.0.1]: https://github.com/Khaleeja/agora-hazard-observatory/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Khaleeja/agora-hazard-observatory/releases/tag/v1.0.0
